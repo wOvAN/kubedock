@@ -26,7 +26,7 @@ func ContainerLogs(cr *ContextRouter, c *gin.Context) {
 		return
 	}
 
-	if !tainr.Running && !tainr.Completed {
+	if st := tainr.GetStatus(); !st.Running && !st.Completed {
 		httputil.Error(c, http.StatusNotFound, fmt.Errorf("container %s is not running", tainr.ShortID))
 		return
 	}
