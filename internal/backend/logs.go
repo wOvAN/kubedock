@@ -55,10 +55,18 @@ func (in *instance) getLogs(tainr *types.Container, opts *LogOptions, stop chan 
 	stopL := make(chan struct{}, 1)
 
 	if opts.Follow {
+		// the watch below has to end with this request: a client that
+		// leaves stops the read, but the stop of the container may come much
+		// later, or never, and the goroutine would wait for it forever
+		done := make(chan struct{})
+		defer close(done)
 		go func() {
-			<-stop
-			stopL <- struct{}{}
-			stream.Close()
+			select {
+			case <-stop:
+				stopL <- struct{}{}
+				stream.Close()
+			case <-done:
+			}
 		}()
 	}
 
@@ -66,7 +74,6 @@ func (in *instance) getLogs(tainr *types.Container, opts *LogOptions, stop chan 
 		// close when container is done
 		select {
 		case <-stopL:
-			close(stopL)
 			return nil
 		default:
 		}
