@@ -30,7 +30,13 @@ func PackFolder(src string, buf io.Writer) error {
 	tw := tar.NewWriter(buf)
 
 	// walk through every file in the folder
-	filepath.Walk(src, func(file string, fi os.FileInfo, err error) error {
+	if err := filepath.Walk(src, func(file string, fi os.FileInfo, err error) error {
+		if err != nil {
+			// given entry could not be stat'ed (removed while walking
+			// the folder, no permission); fi is nil in that case
+			return err
+		}
+
 		// generate tar header
 		header, err := tar.FileInfoHeader(fi, file)
 		if err != nil {
@@ -55,12 +61,15 @@ func PackFolder(src string, buf io.Writer) error {
 			if err != nil {
 				return err
 			}
+			defer data.Close()
 			if _, err := io.Copy(tw, data); err != nil {
 				return err
 			}
 		}
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
 
 	// produce tar
 	if err := tw.Close(); err != nil {
