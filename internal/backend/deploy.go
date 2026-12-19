@@ -516,7 +516,7 @@ func (in *instance) GetContainerStatus(tainr *types.Container) (DeployState, err
 			term = ters
 		}
 		if term != nil {
-			tainr.ExitCode = int(term.ExitCode)
+			tainr.SetExitCode(int(term.ExitCode))
 			if term.Reason == "StartError" || term.Reason == "ContainerCannotRun" {
 				return DeployFailed, fmt.Errorf("failed to start container: %s", term.Message)
 			}

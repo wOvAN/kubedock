@@ -51,7 +51,7 @@ func (b *statusBackend) GetContainerStatus(tainr *types.Container) (backend.Depl
 		b.states = b.states[1:]
 	}
 	if st == backend.DeployCompleted {
-		tainr.ExitCode = 4
+		tainr.SetExitCode(4)
 	}
 	return st, nil
 }

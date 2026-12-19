@@ -12,7 +12,7 @@ import (
 // StartContainer will start given container and saves the appropriate state
 // in the database.
 func StartContainer(cr *ContextRouter, tainr *types.Container) error {
-	tainr.ExitCode = 0
+	tainr.SetExitCode(0)
 	tainr.ResetDied()
 	state, err := cr.Backend.StartContainer(tainr)
 	if err != nil {
@@ -35,6 +35,7 @@ func StartContainer(cr *ContextRouter, tainr *types.Container) error {
 		}
 	}
 
+	tainr.LockStatus()
 	tainr.Stopped = false
 	tainr.Killed = false
 	tainr.Failed = (state == backend.DeployFailed)
@@ -43,6 +44,7 @@ func StartContainer(cr *ContextRouter, tainr *types.Container) error {
 	if tainr.Completed {
 		tainr.Finished = time.Now()
 	}
+	tainr.UnlockStatus()
 
 	return cr.DB.SaveContainer(tainr)
 }
@@ -50,24 +52,31 @@ func StartContainer(cr *ContextRouter, tainr *types.Container) error {
 // UpdateContainerStatus will check if the started container is finished and will
 // update the container database record accordingly.
 func UpdateContainerStatus(cr *ContextRouter, tainr *types.Container) {
-	tainr.LockStatus()
-	defer tainr.UnlockStatus()
-	if tainr.Completed || !tainr.Running {
+	if st := tainr.GetStatus(); st.Completed || !st.Running {
 		return
 	}
 	if !cr.Limiter.Allow() {
 		klog.V(2).Infof("rate-limited status request for container: %s", tainr.ID)
 		return
 	}
+	// the status lock is not held while the pod is read: it is not reentrant,
+	// and the backend stores the exit code of the pod itself
 	status, err := cr.Backend.GetContainerStatus(tainr)
 	if err != nil {
 		klog.Warningf("container status error: %s", err)
+	}
+	completed := status == backend.DeployCompleted
+	tainr.LockStatus()
+	if err != nil {
 		tainr.Failed = true
 	}
-	if status == backend.DeployCompleted {
+	if completed {
 		tainr.Finished = time.Now()
 		tainr.Completed = true
 		tainr.Running = false
+	}
+	tainr.UnlockStatus()
+	if completed {
 		PublishDie(cr, tainr)
 	}
 }

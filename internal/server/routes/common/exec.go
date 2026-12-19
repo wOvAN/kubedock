@@ -41,7 +41,7 @@ func ContainerExec(cr *ContextRouter, c *gin.Context) {
 		return
 	}
 
-	if !tainr.Running {
+	if st := tainr.GetStatus(); !st.Running {
 		httputil.Error(c, http.StatusConflict, fmt.Errorf("container %s is not running", tainr.ShortID))
 		return
 	}
