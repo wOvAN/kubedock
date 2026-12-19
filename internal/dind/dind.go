@@ -1,7 +1,6 @@
 package dind
 
 import (
-	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
@@ -65,13 +64,21 @@ func (d *Dind) proxy(c *gin.Context) {
 		return
 	}
 
-	proxy := httputil.NewSingleHostReverseProxy(remote)
-	proxy.Director = func(req *http.Request) {
-		req.Header = c.Request.Header
-		req.Host = remote.Host
-		req.URL.Scheme = remote.Scheme
-		req.URL.Host = remote.Host
-		req.URL.Path = c.Param("proxyPath")
+	// a reverse proxy may have either a Director (deprecated in go 1.26) or
+	// a Rewrite, not both, so this does not start from
+	// NewSingleHostReverseProxy, which sets the first one
+	proxy := httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			// Out is the clone of the request that is sent, as it was
+			// before Director rewrote it
+			pr.Out.Header = c.Request.Header
+			pr.Out.Host = remote.Host
+			pr.Out.URL.Scheme = remote.Scheme
+			pr.Out.URL.Host = remote.Host
+			pr.Out.URL.Path = c.Param("proxyPath")
+			// in Rewrite mode the proxy no longer adds these itself
+			pr.SetXForwarded()
+		},
 	}
 
 	proxy.ServeHTTP(c.Writer, c.Request)
