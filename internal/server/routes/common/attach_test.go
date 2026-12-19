@@ -2,6 +2,7 @@ package common
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"net"
@@ -52,14 +53,14 @@ func (b *attachBackend) AttachContainer(tainr *types.Container, stdin io.Reader,
 	return nil
 }
 
-func (b *attachBackend) GetLogs(tainr *types.Container, opts *backend.LogOptions, stop chan struct{}, w io.Writer) error {
+func (b *attachBackend) GetLogs(ctx context.Context, tainr *types.Container, opts *backend.LogOptions, stop chan struct{}, w io.Writer) error {
 	b.logs <- opts
 	_, _ = w.Write([]byte("from-logs\n"))
 	return nil
 }
 
-func (b *attachBackend) GetLogsRaw(tainr *types.Container, opts *backend.LogOptions, stop chan struct{}, w io.Writer) error {
-	return b.GetLogs(tainr, opts, stop, w)
+func (b *attachBackend) GetLogsRaw(ctx context.Context, tainr *types.Container, opts *backend.LogOptions, stop chan struct{}, w io.Writer) error {
+	return b.GetLogs(ctx, tainr, opts, stop, w)
 }
 
 // attach posts an attach request like the docker client: it sends stdin
