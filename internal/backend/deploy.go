@@ -122,6 +122,13 @@ func (in *instance) startContainer(tainr *types.Container) (DeployState, error) 
 		pod.Spec.Hostname = tainr.Hostname
 	}
 	pod.Spec.ServiceAccountName = tainr.GetServiceAccountName(pod.Spec.ServiceAccountName)
+	// A container orchestrated by kubedock has no business talking to the
+	// kubernetes api, so the token of the service account is mounted only
+	// when it is asked for. A pod template that sets it keeps its value.
+	if pod.Spec.AutomountServiceAccountToken == nil {
+		mount := in.mountSAToken
+		pod.Spec.AutomountServiceAccountToken = &mount
+	}
 	pod.Spec.RestartPolicy = corev1.RestartPolicyNever
 
 	ads, err := tainr.GetActiveDeadlineSeconds()
