@@ -71,3 +71,34 @@ func TestHasAttachChannelsConcurrent(t *testing.T) {
 		t.Errorf("attach channels left after every client detached")
 	}
 }
+
+// TestRemoveAttachChannel checks that the request that ends leaves only its
+// own attach channel behind: signalling every channel of the container is for
+// a stop, a kill or a remove, not for one client that disconnected.
+func TestRemoveAttachChannel(t *testing.T) {
+	co := &Container{ID: "abcdef0123456789"}
+	leaving := make(chan struct{}, 1)
+	staying := make(chan struct{}, 1)
+	co.AddAttachChannel(leaving)
+	co.AddAttachChannel(staying)
+
+	co.RemoveAttachChannel(leaving)
+	co.SignalDetach()
+
+	select {
+	case <-leaving:
+		t.Errorf("the channel of a request that already ended was signalled")
+	default:
+	}
+	select {
+	case <-staying:
+	default:
+		t.Errorf("the attach of the remaining client was not signalled")
+	}
+
+	// a channel that has been signalled is already gone
+	co.RemoveAttachChannel(staying)
+	if co.HasAttachChannels() {
+		t.Errorf("attach channels left after every client detached")
+	}
+}

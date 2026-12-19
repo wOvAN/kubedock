@@ -536,6 +536,21 @@ func (co *Container) AddAttachChannel(stop chan struct{}) {
 	co.AttachChannels = append(co.AttachChannels, stop)
 }
 
+// RemoveAttachChannel forgets an attach channel of a request that has
+// ended. Only the channels that are still there are signalled, so ending
+// one attach leaves the others alone. A channel that has been signalled
+// is already gone, so removing it then does nothing.
+func (co *Container) RemoveAttachChannel(stop chan struct{}) {
+	co.chMu.Lock()
+	defer co.chMu.Unlock()
+	for i, ch := range co.AttachChannels {
+		if ch == stop {
+			co.AttachChannels = append(co.AttachChannels[:i], co.AttachChannels[i+1:]...)
+			return
+		}
+	}
+}
+
 // HasAttachChannels returns whether a client is attached to the container.
 func (co *Container) HasAttachChannels() bool {
 	co.chMu.Lock()
