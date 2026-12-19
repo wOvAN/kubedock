@@ -158,10 +158,10 @@ func getBackend(cfg *rest.Config, cli kubernetes.Interface) (backend.Backend, er
 		TimeOut:          timeout,
 		DisableServices:  dissvcs,
 
-		MaxPreArchiveConfigMaps:  maxpacms,
-		WaitKubeletReady:         waitklt,
-		ReverseProxy:             revprox,
-		EnableCopyHelper:         cphelper,
+		MaxPreArchiveConfigMaps: maxpacms,
+		WaitKubeletReady:        waitklt,
+		ReverseProxy:            revprox,
+		EnableCopyHelper:        cphelper,
 
 		NamedVolumes:             nvols,
 		NamedVolumeSize:          nvsize,
