@@ -148,6 +148,10 @@ func (in *instance) startContainer(tainr *types.Container) (DeployState, error) 
 		}
 	}
 
+	if err := in.addNamedVolumes(tainr, pod); err != nil {
+		return DeployFailed, err
+	}
+
 	if tainr.HasPreArchives() {
 		if err := in.addPreArchives(tainr, pod); err != nil {
 			return DeployFailed, err

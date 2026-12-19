@@ -762,7 +762,7 @@ func TestVolumes(t *testing.T) {
 		{
 			in: &Container{
 				Binds: []string{
-					"container_test.go:/tmp/container_test.go:ro",
+					"./container_test.go:/tmp/container_test.go:ro",
 					"../types:/tmp/types:ro",
 					"/var/run/docker.sock:/var/run/docker.sock:rw",
 				},
@@ -774,13 +774,13 @@ func TestVolumes(t *testing.T) {
 				}},
 			},
 			all: map[string]string{
-				"/tmp/container_test.go": "container_test.go",
+				"/tmp/container_test.go": "./container_test.go",
 				"/tmp/types":             "../types",
 				"/var/run/docker.sock":   "/var/run/docker.sock",
 				"def":                    "/abc",
 			},
 			files: map[string]string{
-				"/tmp/container_test.go": "container_test.go",
+				"/tmp/container_test.go": "./container_test.go",
 			},
 			folders: map[string]string{
 				"/tmp/types": "../types",
@@ -815,6 +815,58 @@ func TestVolumes(t *testing.T) {
 		}
 		if tst.in.HasDockerSockBinding() != tst.sock {
 			t.Errorf("failed test %d sock - expected %t, but got %t", i, tst.in.HasDockerSockBinding(), tst.sock)
+		}
+	}
+}
+
+func TestGetNamedVolumes(t *testing.T) {
+	tests := []struct {
+		in    *Container
+		all   map[string]string
+		named map[string]string
+		vol   bool
+	}{
+		{
+			in:    &Container{Binds: []string{"cache:/home/user/.cache:rw"}},
+			all:   map[string]string{},
+			named: map[string]string{"/home/user/.cache": "cache"},
+			vol:   false,
+		},
+		{
+			// a source that does not start with / or . names a volume, as docker does
+			in:    &Container{Binds: []string{"/tmp/local:/local", "proj_data:/data", "./rel:/rel"}},
+			all:   map[string]string{"/local": "/tmp/local", "/rel": "./rel"},
+			named: map[string]string{"/data": "proj_data"},
+			vol:   true,
+		},
+		{
+			in: &Container{Mounts: []Mount{
+				{Type: "volume", Source: "cache", Target: "/cache"},
+				{Type: "bind", Source: "/tmp/x", Target: "/x"},
+			}},
+			all:   map[string]string{"/x": "/tmp/x"},
+			named: map[string]string{"/cache": "cache"},
+			vol:   true,
+		},
+		{
+			// a bind without a target is not a mount of anything
+			in:    &Container{Binds: []string{"cache"}},
+			all:   map[string]string{},
+			named: map[string]string{},
+			vol:   false,
+		},
+	}
+	for i, tst := range tests {
+		res := tst.in.GetNamedVolumes()
+		if !reflect.DeepEqual(res, tst.named) {
+			t.Errorf("failed test %d named - expected %v, but got %v", i, tst.named, res)
+		}
+		res = tst.in.GetVolumes()
+		if !reflect.DeepEqual(res, tst.all) {
+			t.Errorf("failed test %d all - expected %v, but got %v", i, tst.all, res)
+		}
+		if tst.in.HasVolumes() != tst.vol {
+			t.Errorf("failed test %d volumes - expected %t, but got %t", i, tst.in.HasVolumes(), tst.vol)
 		}
 	}
 }
