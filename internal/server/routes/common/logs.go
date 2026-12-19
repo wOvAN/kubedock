@@ -1,7 +1,9 @@
 package common
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -12,6 +14,24 @@ import (
 	"github.com/joyrex2001/kubedock/internal/backend"
 	"github.com/joyrex2001/kubedock/internal/server/httputil"
 )
+
+// watchHangup ends a log stream when the client hangs up. The log read blocks,
+// and net/http no longer watches a connection that was hijacked, so a client
+// that leaves during a quiet stretch of output would keep its goroutine and
+// its kubernetes log stream until the container itself stops. Read the input of
+// the connection, which a log stream never uses, until it ends.
+func watchHangup(in io.ReadCloser, cancel func()) {
+	go func() {
+		buf := make([]byte, 1)
+		for {
+			if _, err := in.Read(buf); err != nil {
+				_ = in.Close()
+				cancel()
+				return
+			}
+		}
+	}()
+}
 
 // ContainerLogs - get container logs.
 // https://docs.docker.com/engine/api/v1.41/#operation/ContainerLogs
@@ -49,7 +69,7 @@ func ContainerLogs(cr *ContextRouter, c *gin.Context) {
 
 	if !follow {
 		stop := make(chan struct{}, 1)
-		if err := cr.Backend.GetLogs(tainr, &logOpts, stop, w); err != nil {
+		if err := cr.Backend.GetLogs(r.Context(), tainr, &logOpts, stop, w); err != nil {
 			httputil.Error(c, http.StatusInternalServerError, err)
 			return
 		}
@@ -68,7 +88,11 @@ func ContainerLogs(cr *ContextRouter, c *gin.Context) {
 	stop := make(chan struct{}, 1)
 	tainr.AddStopChannel(stop)
 
-	if err := cr.Backend.GetLogs(tainr, &logOpts, stop, out); err != nil {
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	watchHangup(in, cancel)
+
+	if err := cr.Backend.GetLogs(ctx, tainr, &logOpts, stop, out); err != nil {
 		klog.V(3).Infof("error retrieving logs: %s", err)
 		return
 	}

@@ -1,6 +1,7 @@
 package common
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -285,12 +286,19 @@ func ContainerAttach(cr *ContextRouter, c *gin.Context) {
 	// Without a tty, its stdin goes through an attach of stdin only; with a
 	// tty, input and output stay on one attach.
 	if tainr.Completed || tainr.Stopped || (started && (!stdin || !tty)) {
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
 		if started && stdin && tainr.Running {
 			go func() {
+				// its read of the connection ends when the client hangs up, and
+				// nothing else here watches the connection while the logs are read
+				defer cancel()
 				if err := cr.Backend.AttachContainer(tainr, in, nil, nil, false); err != nil {
 					klog.Errorf("attach error: %v", err)
 				}
 			}()
+		} else {
+			watchHangup(in, cancel)
 		}
 		logOpts := backend.LogOptions{Follow: true}
 		if !started {
@@ -298,11 +306,11 @@ func ContainerAttach(cr *ContextRouter, c *gin.Context) {
 			logOpts.TailLines = &count
 		}
 		if tty {
-			if err := cr.Backend.GetLogsRaw(tainr, &logOpts, stop, out); err != nil {
+			if err := cr.Backend.GetLogsRaw(ctx, tainr, &logOpts, stop, out); err != nil {
 				klog.V(3).Infof("error retrieving logs: %s", err)
 			}
 		} else {
-			if err := cr.Backend.GetLogs(tainr, &logOpts, stop, out); err != nil {
+			if err := cr.Backend.GetLogs(ctx, tainr, &logOpts, stop, out); err != nil {
 				klog.V(3).Infof("error retrieving logs: %s", err)
 			}
 		}
