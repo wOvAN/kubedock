@@ -992,3 +992,12 @@ func TestGetActiveDeadlineSeconds(t *testing.T) {
 		}
 	}
 }
+
+func TestHasVolumesCountsMounts(t *testing.T) {
+	if !(&Container{Mounts: []Mount{{Target: "/b", Source: "/a"}}}).HasVolumes() {
+		t.Errorf("expected a container with a mount to have volumes")
+	}
+	if (&Container{}).HasVolumes() {
+		t.Errorf("expected a container without binds and mounts to have no volumes")
+	}
+}

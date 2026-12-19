@@ -499,7 +499,7 @@ func (co *Container) GetPreArchiveFiles() map[string][]File {
 
 // HasVolumes will return true if the container has volumes configured.
 func (co *Container) HasVolumes() bool {
-	return len(co.Binds) > 0
+	return len(co.GetVolumes()) > 0
 }
 
 // HasPreArchives will return true if the container has pre archives configured.
