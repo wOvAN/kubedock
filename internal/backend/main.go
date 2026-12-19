@@ -9,6 +9,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 
@@ -37,6 +38,8 @@ type Backend interface {
 	GetLogs(*types.Container, *LogOptions, chan struct{}, io.Writer) error
 	GetLogsRaw(*types.Container, *LogOptions, chan struct{}, io.Writer) error
 	GetImageExposedPorts(string) (map[string]struct{}, error)
+	CreateVolume(string) error
+	DeleteVolume(string) error
 }
 
 // instance is the internal representation of the Backend object.
@@ -57,6 +60,8 @@ type instance struct {
 	waitKubelet       bool
 	holdPorts         bool
 	copyHelper        bool
+	namedVolumes      string
+	volumeSize        resource.Quantity
 	listeners         map[int]net.Listener
 	listenersMu       sync.Mutex
 }
@@ -112,6 +117,16 @@ type Config struct {
 	// uses it, rather than tar and sh in the image, to copy files to and
 	// from containers.
 	EnableCopyHelper bool
+
+	// NamedVolumes selects how docker volumes (mounts of type volume, and
+	// binds that do not point to a local path) are backed. Empty means they
+	// are not backed at all, "pvc" backs every volume with a persistent
+	// volume claim.
+	NamedVolumes string
+
+	// NamedVolumeSize is the storage that is requested for the persistent
+	// volume claim of a docker volume. Empty means 1Gi.
+	NamedVolumeSize string
 }
 
 // New will return a Backend instance.
@@ -123,6 +138,18 @@ func New(cfg Config) (Backend, error) {
 		if err != nil {
 			return nil, fmt.Errorf("error opening podtemplate: %w", err)
 		}
+	}
+
+	if cfg.NamedVolumes != "" && cfg.NamedVolumes != namedVolumesPVC {
+		return nil, fmt.Errorf("unsupported named volume backend '%s' (supported: '%s')", cfg.NamedVolumes, namedVolumesPVC)
+	}
+	size := cfg.NamedVolumeSize
+	if size == "" {
+		size = defaultNamedVolumeSize
+	}
+	volumeSize, err := resource.ParseQuantity(size)
+	if err != nil {
+		return nil, fmt.Errorf("invalid named volume size '%s': %w", size, err)
 	}
 
 	return &instance{
@@ -142,5 +169,7 @@ func New(cfg Config) (Backend, error) {
 		waitKubelet:       cfg.WaitKubeletReady,
 		holdPorts:         cfg.ReverseProxy,
 		copyHelper:        cfg.EnableCopyHelper,
+		namedVolumes:      cfg.NamedVolumes,
+		volumeSize:        volumeSize,
 	}, nil
 }

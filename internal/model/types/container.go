@@ -485,23 +485,51 @@ func (co *Container) getTCPPort(p string) (int, error) {
 
 // GetVolumes will return a map of volumes that should be mounted on the
 // target container. The key is the target location, and the value is the
-// local location.
+// local location. Named volumes are not included, as they do not refer to
+// a local location; see GetNamedVolumes.
 func (co *Container) GetVolumes() map[string]string {
 	mounts := map[string]string{}
+	for _, mount := range co.getAllMounts() {
+		if mount.Type != "volume" {
+			mounts[mount.Target] = mount.Source
+		}
+	}
+	return mounts
+}
+
+// GetNamedVolumes will return a map of the named volumes (docker volumes,
+// not local paths) that should be mounted on the target container. The key
+// is the target location, and the value is the name of the volume.
+func (co *Container) GetNamedVolumes() map[string]string {
+	mounts := map[string]string{}
+	for _, mount := range co.getAllMounts() {
+		if mount.Type == "volume" {
+			mounts[mount.Target] = mount.Source
+		}
+	}
+	return mounts
+}
+
+// getAllMounts will return all mounts of the container, of both the binds
+// and the mounts. A bind that does not point to a local path refers to a
+// named volume, as docker treats `-v name:/target` as a volume mount.
+// Kubedock copies local data, so a bind without both a source and a target
+// is not a mount of anything.
+func (co *Container) getAllMounts() []Mount {
+	mounts := []Mount{}
 	for _, bind := range co.Binds {
 		f := strings.Split(bind, ":")
 		if len(f) < 2 || f[0] == "" || f[1] == "" {
-			// docker reads a single path as an anonymous volume; kubedock
-			// copies local data, and there is no local source for this bind
 			klog.Warningf("ignoring bind %s: it has no local source and target", bind)
 			continue
 		}
-		mounts[f[1]] = f[0]
+		typ := "bind"
+		if !strings.HasPrefix(f[0], "/") && !strings.HasPrefix(f[0], ".") {
+			typ = "volume"
+		}
+		mounts = append(mounts, Mount{Type: typ, Source: f[0], Target: f[1]})
 	}
-	for _, mount := range co.Mounts {
-		mounts[mount.Target] = mount.Source
-	}
-	return mounts
+	return append(mounts, co.Mounts...)
 }
 
 // GetVolumeFolders will return a map of volumes that are pointing to a
@@ -572,6 +600,8 @@ func (co *Container) GetPreArchiveFiles() map[string][]File {
 }
 
 // HasVolumes will return true if the container has volumes configured.
+// Named volumes are not included, as nothing needs to be copied into
+// them; see GetNamedVolumes.
 func (co *Container) HasVolumes() bool {
 	return len(co.GetVolumes()) > 0
 }

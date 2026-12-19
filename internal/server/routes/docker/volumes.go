@@ -2,6 +2,7 @@ package docker
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -71,6 +72,10 @@ func VolumesCreate(cr *common.ContextRouter, c *gin.Context) {
 		Name:   in.Name,
 		Labels: in.Labels,
 	}
+	if err := cr.Backend.CreateVolume(in.Name); err != nil {
+		httputil.Error(c, http.StatusInternalServerError, err)
+		return
+	}
 	if err := cr.DB.SaveVolume(vol); err != nil {
 		httputil.Error(c, http.StatusInternalServerError, err)
 		return
@@ -87,6 +92,14 @@ func VolumesDelete(cr *common.ContextRouter, c *gin.Context) {
 		httputil.Error(c, http.StatusNotFound, err)
 		return
 	}
+	if volumeInUse(cr, vol.Name) {
+		httputil.Error(c, http.StatusConflict, fmt.Errorf("volume %s is mounted by a container", vol.Name))
+		return
+	}
+	if err := cr.Backend.DeleteVolume(vol.Name); err != nil {
+		httputil.Error(c, http.StatusInternalServerError, err)
+		return
+	}
 	if err := cr.DB.DeleteVolume(vol); err != nil {
 		httputil.Error(c, http.StatusInternalServerError, err)
 		return
@@ -94,8 +107,9 @@ func VolumesDelete(cr *common.ContextRouter, c *gin.Context) {
 	c.Writer.WriteHeader(http.StatusNoContent)
 }
 
-// VolumesPrune - Delete unused volumes. Volumes are never backed by
-// storage, so every volume matching the filters counts as unused.
+// VolumesPrune - Delete unused volumes. A volume that a container of this
+// kubedock instance mounts counts as in use; after a restart, when the
+// containers are forgotten, no volume counts as in use.
 // https://docs.docker.com/engine/api/v1.44/#tag/Volume/operation/VolumePrune
 // POST "/volumes/prune"
 func VolumesPrune(cr *common.ContextRouter, c *gin.Context) {
@@ -113,6 +127,13 @@ func VolumesPrune(cr *common.ContextRouter, c *gin.Context) {
 		if !filtr.Match(vol) {
 			continue
 		}
+		if volumeInUse(cr, vol.Name) {
+			continue
+		}
+		if err := cr.Backend.DeleteVolume(vol.Name); err != nil {
+			klog.Warningf("error deleting storage of volume %s: %s", vol.Name, err)
+			continue
+		}
 		if err := cr.DB.DeleteVolume(vol); err != nil {
 			klog.Warningf("error deleting volume %s: %s", vol.Name, err)
 			continue
@@ -123,6 +144,28 @@ func VolumesPrune(cr *common.ContextRouter, c *gin.Context) {
 		"VolumesDeleted": deleted,
 		"SpaceReclaimed": 0,
 	})
+}
+
+// volumeInUse will return true if a container that this kubedock knows about
+// mounts given volume. Failing to look the containers up counts as in use,
+// as deleting the storage of a running container cannot be undone.
+func volumeInUse(cr *common.ContextRouter, name string) bool {
+	tainrs, err := cr.DB.GetContainers()
+	if err != nil {
+		klog.Warningf("error getting containers to check volume %s: %s", name, err)
+		return true
+	}
+	for _, tainr := range tainrs {
+		if tainr.Removed {
+			continue
+		}
+		for _, vol := range tainr.GetNamedVolumes() {
+			if vol == name {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // getVolumeResponse will return the docker api representation of a volume.
