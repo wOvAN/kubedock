@@ -284,6 +284,15 @@ func ContainerAttach(cr *ContextRouter, c *gin.Context) {
 	// output of a container started by this request is read from its logs.
 	// Without a tty, its stdin goes through an attach of stdin only; with a
 	// tty, input and output stay on one attach.
+	// A container that was already running when this request came in can
+	// have exited before the attach: kubernetes does not attach to a
+	// container that has terminated, it answers with an error and no
+	// output, so what the container produced is read from its logs instead.
+	// A container started by this request is not read: it did not exist
+	// a moment ago.
+	if !started {
+		UpdateContainerStatus(cr, tainr)
+	}
 	if tainr.Completed || tainr.Stopped || (started && (!stdin || !tty)) {
 		if started && stdin && tainr.Running {
 			go func() {
