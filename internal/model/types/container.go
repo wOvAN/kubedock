@@ -422,6 +422,12 @@ func (co *Container) GetVolumes() map[string]string {
 	mounts := map[string]string{}
 	for _, bind := range co.Binds {
 		f := strings.Split(bind, ":")
+		if len(f) < 2 || f[0] == "" || f[1] == "" {
+			// docker reads a single path as an anonymous volume; kubedock
+			// copies local data, and there is no local source for this bind
+			klog.Warningf("ignoring bind %s: it has no local source and target", bind)
+			continue
+		}
 		mounts[f[1]] = f[0]
 	}
 	for _, mount := range co.Mounts {

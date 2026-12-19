@@ -992,3 +992,11 @@ func TestGetActiveDeadlineSeconds(t *testing.T) {
 		}
 	}
 }
+
+func TestGetVolumesSkipsIncompleteBinds(t *testing.T) {
+	co := &Container{Binds: []string{"/a:/b", "/solo", ":/c", "/d:", "/e:/f:ro"}}
+	want := map[string]string{"/b": "/a", "/f": "/e"}
+	if got := co.GetVolumes(); !reflect.DeepEqual(got, want) {
+		t.Errorf("expected %v, but got %v", want, got)
+	}
+}
