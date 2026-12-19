@@ -62,6 +62,7 @@ type instance struct {
 	copyHelper        bool
 	namedVolumes      string
 	volumeSize        resource.Quantity
+	mountSAToken      bool
 	listeners         map[int]net.Listener
 	listenersMu       sync.Mutex
 }
@@ -127,6 +128,10 @@ type Config struct {
 	// NamedVolumeSize is the storage that is requested for the persistent
 	// volume claim of a docker volume. Empty means 1Gi.
 	NamedVolumeSize string
+	// MountServiceAccountToken mounts the token of the service account of
+	// the pod in the deployed containers, for the rare workload that talks
+	// to the kubernetes api itself.
+	MountServiceAccountToken bool
 }
 
 // New will return a Backend instance.
@@ -171,5 +176,6 @@ func New(cfg Config) (Backend, error) {
 		copyHelper:        cfg.EnableCopyHelper,
 		namedVolumes:      cfg.NamedVolumes,
 		volumeSize:        volumeSize,
+		mountSAToken:      cfg.MountServiceAccountToken,
 	}, nil
 }
